@@ -11,7 +11,11 @@ resources:
 ---
 
 ::: {.callout-note}
-**Latest (November 25):** [Lowering back and regrasping](lowering-regrasp.qmd)
+**Latest (November 28):** [The RSS configuration](#rss-config): the planner
+and learned guidance the RSS paper runs, and the development gate that chose
+them (all 78 development searches solved and held).
+
+**November 25:** [Lowering back and regrasping](lowering-regrasp.qmd)
 after a landing near the tread's edge: the route, the same-CPU results and what
 blocks it. [Deriving the departure ramp](departure-ramp.qmd) that tips the
 block off its rest at the riser: why a margin at one state is not a margin
@@ -30,6 +34,69 @@ every instant:
 g<sub>v</sub>, s<sub>v</sub>} → {g<sub>v</sub>, s<sub>v</sub>} →
 {m<sub>z</sub>, g<sub>v</sub>, s<sub>v</sub>} → {m<sub>z</sub>,
 s<sub>v</sub>} → {m<sub>z</sub>, t} → (transport) goal.
+
+## 2026-11-28: the RSS configuration {#rss-config}
+
+Aykut's decision of November 28 fixes what the RSS paper runs. The lift
+itself is unchanged: the disk tips the block onto the step corner, walks round
+under it and rolls it onto the platform, held at every instant. What was
+chosen is how the search orders its calls, and which learned value V₁ and
+policy π guide it.
+
+**The planner.** `integ/rss-final` at `97badb7be`, profile
+`rss-final-c3a-phs-fast`:
+
+- **The heuristic factor η in the search key** is PHS\*'s own form (Orseau and
+  Lelis), η = (1 + h/g) / π^(h/g), capped at η_max = 30. Here h is V₁'s
+  estimate of the calls still needed, g the calls on the path so far plus
+  one, and π the policy's probability of the path including the next action.
+  The alternative was the linear η = 1 + h/g, capped at 10. In words: the PHS\*
+  form charges a path the policy finds unlikely more heavily when many calls
+  remain.
+- **FAST_DRIVE and the map defense are on.** They are infrastructure only (a
+  memoized drive test, and memory-map checks inside the realizer and the
+  gate); the verdicts are bit-identical with them off.
+
+**The learned value and policy.** V₁ and π are retrained on the final
+planner's own records: 78 development searches and 283 searches restarted
+from their nodes (361 in all), plus the 180 [judge-calibration searches](#judge-calibration). The
+development gate uses **cross-fit** models, so no start is searched with a
+model that saw it: m_k0 gates the even start indices and is trained on the
+odd ones, m_k1 the reverse. The fresh held-out set will use m_all, trained on
+everything.
+
+**The development gate.** 78 development searches (seed 13, μ_disk = 0.3 and
+0.5), budget 192 calls, every arm on the same starts. The retrained arms ran
+with the c3a gate's Juno/Ganymede2 split, every search on an AMD EPYC 9334. A start counts when it is solved and every call of the plan is
+held throughout.
+
+| Configuration | Solved and held |
+|---|---|
+| **PHS\* η, cap 30 + retrained V₁/π (chosen)** | **78 / 78** (see the caveat) |
+| linear η, cap 10 + retrained V₁/π | 77 / 78 |
+| c3a: linear η, cap 10, V₁/π not retrained | 62 / 78 |
+| c2b: rss-final plus the tip's onset margin, without c3a's other fixes; V₁/π not retrained | 64 / 78 |
+
+- **Retraining is what matters.** With the linear factor, the retrained pair
+  against c3a: 15 starts solved only with retraining, 0 only without; exact
+  McNemar p = 6.1 × 10⁻⁵.
+- **The two factors behave almost alike.** The two retrained arms used the
+  same number of calls on 63 of the 78 starts; the PHS\* arm used fewer on 8
+  and more on 7, and the median is 91 calls for both. The PHS\* arm also solves
+  the one start the linear arm misses (μ = 0.5, start 93).
+- **Caveat: two thin margins.** The PHS\* arm solved μ = 0.5 starts 50 and 93
+  at 189 of the 192 calls. Both are being rerun on a different CPU (Ganymede2)
+  before the 78 / 78 is claimed in the paper.
+
+**What comes next.** The development gate tunes the method; the paper's
+headline numbers come from the fresh held-out set (seed 41, 50 starts at both
+frictions, 100 searches), run with m_all. It has not run yet; its results go
+here when they land.
+
+Source: ccg branch `diag/rss-final-retrain-gate`,
+`ccg/scripts/step4/chain_search/results/rss_final_coverage/c2/rt_97badb7be/`
+(`RESULTS.md`, `per_start.md`, `pair_rtA.txt`, `pair_rtB.txt`,
+`ab_calls.txt`). Paper text on ccg branch `docs/rss-arm-b`.
 
 ## 2026-11-19 … 11-21: the certified chain, the staircase, scene-generic learning {#latest}
 
